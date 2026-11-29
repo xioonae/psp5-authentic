@@ -127,6 +127,12 @@ static int parse_setting(const char *rl, const char *key, const char *en)
     opt = opt ? opt + 1 : "";
     unsigned char *b;
 
+    /* ARK-4 skips ARK-5's cpuclock:N, highmem:X and mscache:X: the same here, and they are not written back, so that what psp5 shows is what ARK-4 does and a file that an older psp5 wrote in ARK-5's
+     * format on an ARK-4 is cleaned up (issue 50 of the original project, fixed in its 2.1.4; found there, and the same here) */
+    if (g_arkcfg_ark4 && (!strncasecmp(key, "cpuclock", 8) ||
+                          ((!strncasecmp(key, "highmem", 7) || !strncasecmp(key, "mscache", 7)) && *opt)))
+        return 1;
+
     if ((b = bool_key(key))) {
         *b = level;
     } else if (!strncasecmp(key, "cpuclock", 8)) {

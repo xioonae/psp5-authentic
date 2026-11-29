@@ -171,6 +171,13 @@ replace the old ones, and your settings and covers stay. If you did
 step 4, copy VBOOT.PBP from this zip's folder ARK_LAUNCHER into
 ARK_01234 again too, so the launcher is the new version as well.
 
+ARK-4, COMING FROM 1.3.1 OR OLDER: an ARK-4 from before February
+2026 was taken for ARK-5, and the ARK settings were saved in a form
+that ARK-4 skips, so your CPU speed, extra memory and Memory Stick
+cache were not in force in games started from psp5 authentic. This is
+fixed in 1.3.2. After updating, look at them once in Settings, ARK-4
+Settings, and set them again if they are not what you want.
+
 Older versions kept their sounds in PSP5/sounds. The sounds now lie
 next to EBOOT.PBP instead. You can delete the old folder PSP5/sounds
 if you like. Do not delete the PSP5 folder itself.

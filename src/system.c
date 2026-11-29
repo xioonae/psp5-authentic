@@ -97,6 +97,15 @@ static void fake_device(void)
 }
 #endif
 
+/* The major version of ARK from what sctrlSEGetVersion() gives. ARK-5, and ARK-4 from February 2026, give the number itself (4 or 5); ARK-4 before that gave a packed one (major << 24 | ...), which psp5 took
+ * for ARK-5: it then wrote SETTINGS.TXT in ARK-5's format, which ARK-4 skips, so games started from psp5 got no overclock, extra memory or storage cache and the XMB showed the settings as the defaults
+ * (issue 50 of the original project, fixed in its 2.1.4; found there, and the same here). 0 and error values are left for the callers to judge (no ARK, not a sensible number). */
+static int ark_major(int v)
+{
+    u32 u = (u32)v;
+    return u > 0xFF ? (int)(u >> 24) : (int)u;
+}
+
 /* "4.20.69" from the three numbers that ARK's SystemControl gives: sctrlSEGetVersion() is the major version, sctrlHENGetVersion() the minor and
  * sctrlHENGetMinorVersion() the micro version (read in the source of ARK-4 and ARK-5). "" when one of them is not a sensible number: without ARK the
  * functions are not there and give 0 or an error value. */
@@ -125,7 +134,7 @@ void sys_init(const char *self_path)
     snprintf(s_ark_dir, sizeof(s_ark_dir), "%s/PSP/SAVEDATA/ARK_01234/", g_root);
     /* ARK:s funktioner finns bara med CFW – inte i t.ex. PPSSPP */
     if (launch_supported()) {
-        int major = sctrlSEGetVersion();
+        int major = ark_major(sctrlSEGetVersion());
         s_ark = major == 4 ? 4 : 5; /* ARK-4 ger 4, ARK-5 ger 5 */
         ark_version_text(major, sctrlHENGetVersion(), sctrlHENGetMinorVersion(), s_ark_full, sizeof(s_ark_full));
         s_model = kuKernelGetModel();

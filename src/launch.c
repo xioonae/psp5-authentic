@@ -31,7 +31,6 @@
 
 #define UMD_EBOOT_BIN "disc0:/PSP_GAME/SYSDIR/EBOOT.BIN"
 #define UMD_EBOOT_OLD "disc0:/PSP_GAME/SYSDIR/EBOOT.OLD"
-#define UMD_BOOT_BIN  "disc0:/PSP_GAME/SYSDIR/BOOT.BIN"
 
 /* LoadExec läser sökvägarna efter att vi anropat den – håll dem statiska. */
 static char s_path[256];
@@ -43,6 +42,22 @@ int launch_supported(void)
      * mellanversionen, som är 0 på t.ex. ARK 5.0.x – den räcker inte ensam.
      * Utan ARK (PPSSPP) är funktionerna inte länkade och ger 0 eller ett felvärde. */
     return sctrlSEGetVersion() > 0 || sctrlHENGetVersion() > 0;
+}
+
+/* The file of an ISO that is started: EBOOT.OLD when the ISO is patched, else EBOOT.BIN, as arkMenu and the XMB do, and never BOOT.BIN. psp5 used to start a BOOT.BIN that was not empty; fan translations
+ * often patch only EBOOT.BIN and leave the original BOOT.BIN, so the untranslated game was started with translated files and froze on the first loading screen (issue 52 of the original project, fixed
+ * in its 2.1.4; found there, and the same here). */
+static const char *iso_boot_file(const char *iso_path)
+{
+    const char *boot = UMD_EBOOT_BIN;
+    IsoReader r;
+    IsoFile f;
+    if (iso_open(&r, iso_path) >= 0) {
+        if (iso_find(&r, "PSP_GAME/SYSDIR/EBOOT.OLD", &f))
+            boot = UMD_EBOOT_OLD;
+        iso_close(&r);
+    }
+    return boot;
 }
 
 static int file_exists(const char *path)
@@ -79,20 +94,7 @@ static void launch_iso(const char *game_id)
     if (installed_file(game_id, "PBOOT.PBP", s_argp, sizeof(s_argp))) {
         apitype = on_ef0() ? ISO_PBOOT_RUNLEVEL_GO : ISO_PBOOT_RUNLEVEL;
     } else {
-        IsoReader r;
-        IsoFile f;
-        u32 magic = 0;
-        strcpy(s_argp, UMD_EBOOT_BIN);
-        if (iso_open(&r, s_path) >= 0) {
-            if (iso_find(&r, "PSP_GAME/SYSDIR/EBOOT.OLD", &f)) {
-                strcpy(s_argp, UMD_EBOOT_OLD);
-            } else if (iso_find(&r, "PSP_GAME/SYSDIR/BOOT.BIN", &f) && f.size >= 4) {
-                iso_read(&r, &magic, sizeof(magic), f.offset);
-                if (magic != 0)
-                    strcpy(s_argp, UMD_BOOT_BIN);
-            }
-            iso_close(&r);
-        }
+        strcpy(s_argp, iso_boot_file(s_path));
     }
 
     memset(&param, 0, sizeof(param));

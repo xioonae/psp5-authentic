@@ -3,6 +3,19 @@
 All notable changes of **psp5 authentic**, a fork of [psp5](https://github.com/08Weber/psp5), originally made by Mille Weber (08Weber) and forked by Xioonae.
 Newest first. Changes that are not in a release yet are under *Unreleased*.
 
+## Unreleased
+
+### Fixed after reports in the original psp5
+
+psp5 authentic is a fork of [psp5](https://github.com/08Weber/psp5) by Mille Weber (08Weber). We read the newest issues of the original project, found that psp5 authentic had both problems too, and fixed them here as well. Mille Weber fixed them in psp5 2.1.4; the cause and the way out are theirs, adapted to our own code.
+
+- **ARK-4 settings were ignored on an older ARK-4** ([issue 50](https://github.com/08Weber/psp5/issues/50): ARK's memory and CPU settings were not respected in games started from psp5; ARK-5 was fine). An ARK-4 from before February 2026 tells its version in an older form, and psp5 authentic took it for ARK-5. It then saved ARK's settings in ARK-5's format, which ARK-4 skips, so **games started from psp5 authentic ran without the overclock, the extra memory and the Memory Stick cache**, and the settings in the XMB looked reset.
+  Now every ARK-4 is recognised (and *Console Information* shows its whole version) and the settings are written the way ARK-4 reads them; the lines in ARK-5's form (`cpuclock:N`, `highmem:X`, `mscache:X`) that an older psp5 authentic wrote on an ARK-4 are skipped and cleaned up when the settings are saved.
+  **If you use ARK-4: after updating, please look at the CPU speed, the extra memory and the Memory Stick cache in *Settings → ARK-4 Settings*, and set them again if they are not what you want.**
+- **Translated games no longer freeze on the first loading screen** ([issue 52](https://github.com/08Weber/psp5/issues/52): a fan-translated ISO froze and the PSP switched itself off; it started from the XMB and from ARK's own launcher). When the ISO has a `BOOT.BIN` that is not empty, psp5 authentic started that file instead of the `EBOOT.BIN` that the XMB and ARK start (or `EBOOT.OLD`, for a patched ISO).
+  Fan translations often patch only `EBOOT.BIN` and leave the original `BOOT.BIN`, so the untranslated game was started with the translated files. Now the same file as in the XMB is started.
+  *Both fixes are the ones of the original, tried here on the PC (with real ISO files and settings files) but not on a PSP: if a game still freezes or a setting is still ignored, please open an issue.*
+
 ## 1.3.1 – playlists, a sleep timer, a volume symbol with sound waves and a hint for the PSP Go
 
 ### Music and Videos

@@ -67,6 +67,9 @@ If you made psp5 authentic ARK's launcher (the *Optional* part above), copy `VBO
 so that the launcher is the new version as well.
 Older versions kept the sounds in `PSP5/sounds`; they are next to `EBOOT.PBP` now. You can delete the old `PSP5/sounds` folder, but keep the `PSP5` folder itself (it holds your settings).
 
+**ARK-4, coming from 1.3.1 or older:** an ARK-4 from before February 2026 was taken for ARK-5, and the ARK settings were saved in a form that ARK-4 skips, so your CPU speed, extra memory and Memory Stick cache were not in force in games started from psp5 authentic.
+This is fixed in 1.3.2. After updating, look at them once in *Settings → ARK-4 Settings* and set them again if they are not what you want.
+
 **Coming from psp5 (the original):** psp5 authentic uses the same folders (`PSP/GAME/PSP5` for the program and its sounds, and `PSP5` for its settings, which it makes by itself),
 so installing it replaces an installed psp5 and keeps its settings and covers (the image cache is rebuilt once).
 
