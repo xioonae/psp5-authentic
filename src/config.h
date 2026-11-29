@@ -20,12 +20,15 @@
  *   dst=1            (Settings -> System -> Date and Time, Daylight Saving: 0 = one hour less, 1 = as the PSP has it, 2 = one hour more; datetime.h)
  *   datefmt=0        (0 = YYYY.MM.DD, 1 = MM.DD.YYYY, 2 = DD.MM.YYYY)
  *   timefmt=0        (0 = 24-hour clock, 1 = 12-hour clock)
- *                    These three only change what psp5 SHOWS; the PSP's own clock and settings are never written. */
+ *                    These three only change what psp5 SHOWS; the PSP's own clock and settings are never written.
+ *   equalizer=0      (the equalizer of psp5's music player: 0 = off, 1 = Heavy, 2 = Pops, 3 = Jazz, 4 = Unique; equalizer.h. The line is not there until one has been chosen: psp5 then takes the
+ *                     PSP's own setting at the first start, which is what the row showed before psp5 had an equalizer of its own) */
 extern unsigned char g_boot_anim;
 extern unsigned char g_battery_pct;
 #define CONFIG_LIB_SORTS 6 /* the ways to sort the Library (LIB_SORT_COUNT in ui.h) */
 extern unsigned char g_lib_sort;
 extern unsigned char g_lib_view;
+extern signed char g_equalizer; /* -1 = not chosen yet, else 0 to 4 */
 extern unsigned short g_backlight_off; /* 0 = no time chosen in psp5 (the PSP's own stays), else seconds, BACKLIGHT_OFF_MIN .. BACKLIGHT_OFF_MAX */
 #define BACKLIGHT_OFF_MIN 10
 #define BACKLIGHT_OFF_MAX 3600

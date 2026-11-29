@@ -16,6 +16,7 @@
 #include "sound.h"
 #include "lang.h"
 #include "config.h"
+#include "music.h"
 #include "controls.h"
 #include "theme.h"
 #include "osd.h"
@@ -343,11 +344,17 @@ static void set_backlight(int idx)
         S.own_dirty = 1;
     }
 }
+/* The equalizer of psp5's music player (equalizer.h), the same setting as the row of the player's "..." popup: psp5.cfg keeps it, the player's sound follows it, and the PSP's own is set to the same preset
+ * (what the XMB's music player uses; it does nothing to the sound of psp5 itself, which is why the player has one of its own). */
 static void set_eq(int mode)
 {
-    int now = sys_set_equalizer(mode);
-    if (now >= 0 && now <= 4)
-        s_eq = now;
+    if (mode < 0 || mode > 4)
+        return;
+    s_eq = mode;
+    g_equalizer = (signed char)mode;
+    music_set_equalizer(mode);
+    sys_set_equalizer(mode);
+    S.own_dirty = 1;
 }
 static void set_avls(int on)
 {
@@ -786,7 +793,7 @@ static void build(int rebuild)
     s_bl_item = s_br_item = NULL;
     {
         Item *it;
-        int bl = sys_backlight_off(), eq = sys_equalizer(), av = sys_avls(), vol = sys_volume(), br = sys_brightness();
+        int bl = sys_backlight_off(), av = sys_avls(), vol = sys_volume(), br = sys_brightness();
         if (br >= 0 && br <= BRIGHT_MAX) { /* (the screen first, then the sound) */
             br_build(br);
             choice(c, L(S_BRIGHTNESS), &s_bright, s_br_opts, s_br_n);
@@ -811,8 +818,8 @@ static void build(int rebuild)
             it = &c->items[c->count - 1];
             it->set = set_volume; it->immediate = 1;
         }
-        if (eq >= 0 && eq <= 4) {
-            s_eq = eq;
+        { /* (always there: it is psp5's own equalizer, which does not need anything of the PSP) */
+            s_eq = g_equalizer >= 0 && g_equalizer <= 4 ? g_equalizer : 0;
             choice(c, L(S_EQUALIZER), &s_eq, OPT_EQ, 5);
             it = &c->items[c->count - 1];
             it->set = set_eq; it->immediate = 1;
@@ -823,8 +830,6 @@ static void build(int rebuild)
             it = &c->items[c->count - 1];
             it->set = set_avls; it->immediate = 1;
         }
-        if (!c->count)
-            info(c, L(S_UNAVAILABLE), "");
     }
 
     c = &s_cats[PG_CONTROLS];

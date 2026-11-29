@@ -14,6 +14,7 @@ unsigned char g_boot_anim = 1;
 unsigned char g_battery_pct = 0; /* off until the player turns it on */
 unsigned char g_lib_sort = 0;    /* the Library's Sort button (ui.h, LIB_SORT_*) */
 unsigned short g_backlight_off = 0;
+signed char g_equalizer = -1;    /* the player's equalizer (equalizer.h): -1 until one is chosen (main.c then takes the PSP's own), else 0 to 4 */
 unsigned char g_lib_view = 0;    /* the Library's view button: 0 = all, 1 = only folders, 2 = only what is outside folders, 3 = both (ui.c, LIB_VIEW_*) */
 
 void config_load(const char *data_dir)
@@ -49,6 +50,8 @@ void config_load(const char *data_dir)
             int secs = atoi(p + 13);
             g_backlight_off = secs >= BACKLIGHT_OFF_MIN && secs <= BACKLIGHT_OFF_MAX ? secs : 0;
         }
+        if ((p = strstr(buf, "equalizer=")) && p[10] >= '0' && p[10] <= '4')
+            g_equalizer = p[10] - '0';
         if ((p = strstr(buf, "confirm=")))
             g_ctl_confirm = controls_from_code(p + 8);
         if ((p = strstr(buf, "back=")))
@@ -78,6 +81,8 @@ void config_save(const char *data_dir)
                      g_dt_dst <= DT_DST_ADD ? g_dt_dst : DT_DST_KEEP, g_dt_date <= DT_DATE_DMY ? g_dt_date : DT_DATE_YMD, g_dt_time <= DT_TIME_12 ? g_dt_time : DT_TIME_24);
     if (g_backlight_off >= BACKLIGHT_OFF_MIN && g_backlight_off <= BACKLIGHT_OFF_MAX)
         n += snprintf(buf + n, sizeof(buf) - n, "backlightoff=%d\n", g_backlight_off);
+    if (g_equalizer >= 0 && g_equalizer <= 4)
+        n += snprintf(buf + n, sizeof(buf) - n, "equalizer=%d\n", g_equalizer);
     SceUID fd = sceIoOpen(path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
     if (fd >= 0) {
         sceIoWrite(fd, buf, n);

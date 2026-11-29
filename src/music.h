@@ -77,6 +77,11 @@ int music_repeat(void);
 void music_set_sleep(int minutes);
 int music_sleep_left(void);
 
+/* The player's own equalizer (equalizer.h; the PSP's own does nothing to the sound a program plays): 0 = off, 1 = Heavy, 2 = Pops, 3 = Jazz, 4 = Unique; anything else is 0. It works from the next block of
+ * sound on, also in the middle of a song, and it stays when the player is ended and started again. */
+void music_set_equalizer(int mode);
+int music_equalizer(void);
+
 int music_state(void);        /* MUSIC_STOPPED / _PLAYING / _PAUSED */
 float music_elapsed(void);    /* seconds */
 float music_duration(void);   /* seconds (estimated for some files), 0 = not known */

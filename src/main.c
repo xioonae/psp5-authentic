@@ -725,6 +725,11 @@ int main(int argc, char *argv[])
     sys_init(s_self);
     if (g_backlight_off)
         sys_set_backlight_off(g_backlight_off); /* the time chosen in Settings: the PSP forgets it at a restart */
+    if (g_equalizer < 0) { /* the first start with an equalizer of psp5's own: what the PSP has (the row showed that until now), or off */
+        int eq = sys_equalizer();
+        g_equalizer = eq >= 0 && eq <= 4 ? eq : 0;
+    }
+    music_set_equalizer(g_equalizer);
     osd_init(); /* volymindikatorn behöver ARK */
     testrun_init();
 

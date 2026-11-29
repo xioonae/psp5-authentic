@@ -19,6 +19,7 @@
 #include "system.h"
 #include "aac.h"
 #include "downmix.h"
+#include "equalizer.h"
 #include "adts.h"
 #include "mp4.h"
 
@@ -48,6 +49,8 @@ static Track s_now;
 static volatile int s_now_valid;
 static volatile int s_cjk;
 static volatile int s_shuffle, s_repeat;
+static Equalizer s_eq;              /* the equalizer of the player: what the player thread filters the sound with */
+static volatile int s_eq_mode;      /* the preset that the screens chose (0 = off, 1 to 4; the player thread takes it up with the next frame of sound) */
 static volatile int s_sleep_left;   /* the sleep timer: seconds left (rounded up), 0 = no timer (the thread counts it; music_set_sleep() sets it at once, so that the screen does not see a gap; the screen reads it) */
 static long long s_sleep_end;       /* ... and the time on the system clock (µs, 64 bits: a timer of two hours is longer than the 32 bits of sceKernelGetSystemTimeLow) at which the music stops; 0 = none (the thread only) */
 static char s_dir_pub[256];         /* the folder whose songs are playing */
@@ -1324,6 +1327,7 @@ static int open_track_inner(const char *path)
 /* The start of a song is marked on the card (logs.h) while it goes on: the decoders of the PSP are what can stop a PSP. Playing the song is not marked: a PSP that is turned off while the music plays is not a stop. */
 static int open_track(const char *path)
 {
+    eq_reset(&s_eq); /* (a new song: what the filters remember of the one before is not part of it) */
     logs_step_later(LOG_MUSIC, "starting a song");
     int r = open_track_inner(path);
     logs_done(LOG_MUSIC);
@@ -1345,11 +1349,24 @@ static int play_frame(void)
     if (samples > MAX_SAMPLES || !src_reserve(samples, s_rate))
         return -1; /* the channel takes 17 to 4111 samples a call; it is reserved for the size of the frames, which is the same for every frame of a song */
     const void *out = pcm;
+    short *o = NULL;
     if (ch == 1) { /* mono becomes stereo (the output wants two channels) */
-        short *o = s_out[s_out_idx];
+        o = s_out[s_out_idx];
         s_out_idx ^= 1;
         for (int i = 0; i < samples; i++)
             o[i * 2] = o[i * 2 + 1] = pcm[i];
+        out = o;
+    }
+    /* the equalizer, on the stereo sound just before it goes out (the PSP's own does nothing to this sound); with it off the sound is not touched */
+    int mode = s_eq_mode;
+    if (mode != s_eq.preset || s_rate != s_eq.rate)
+        eq_set(&s_eq, mode, s_rate);
+    if (eq_active(&s_eq)) {
+        if (!o) {
+            o = s_out[s_out_idx];
+            s_out_idx ^= 1;
+        }
+        eq_process(&s_eq, ch == 1 ? o : pcm, o, samples);
         out = o;
     }
     sceAudioSRCOutputBlocking(PSP_AUDIO_VOLUME_MAX, (void *)out);
@@ -1848,6 +1865,14 @@ void music_set_sleep(int minutes)
 }
 
 int music_sleep_left(void) { return s_sleep_left; }
+
+/* The equalizer of the player: 0 = off, 1 = Heavy, 2 = Pops, 3 = Jazz, 4 = Unique (equalizer.h). It changes the sound from the next block on, also in the middle of a song. */
+void music_set_equalizer(int mode)
+{
+    s_eq_mode = mode >= 0 && mode < EQ_PRESETS ? mode : 0;
+}
+
+int music_equalizer(void) { return s_eq_mode; }
 
 int music_generation(void) { return s_gen; }
 int music_needs_cjk(void)  { return s_cjk; }

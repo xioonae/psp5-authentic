@@ -16,6 +16,7 @@
 #include "osd.h"
 #include "sound.h"
 #include "system.h"
+#include "config.h"
 
 /* layout (480 x 272): the list as in the file manager (rows of 24, the same frame and the same faint lines), the player in the panel at its right */
 #define LIST_X     24.0f
@@ -436,13 +437,13 @@ static int step(MusicUi *m, u32 held, int lx, int ly, float dt)
     return 0;
 }
 
-/* The rows of the "..." popup: Shuffle, Repeat, the Equalizer (when the system can say it: the same values, the same words and the same calls as Settings > Screen and Sound) and the Sleep timer (the music stops after
- * the time that was chosen). ✕ on a row opens a popup with its values, like Settings does for a choice. A row is told by its line in the list: the equalizer is left out of the lines when there is none. */
+/* The rows of the "..." popup: Shuffle, Repeat, the Equalizer (the player's own, equalizer.h: the same setting as Settings > Screen and Sound, and the PSP's own is set to the same preset) and the Sleep timer
+ * (the music stops after the time that was chosen). ✕ on a row opens a popup with its values, like Settings does for a choice. A row is told by its line in the list (the lines are the rows, in this order). */
 enum { ROW_SHUFFLE, ROW_REPEAT, ROW_EQ, ROW_SLEEP };
 static const int SLEEP_MIN[7] = { 0, 15, 30, 45, 60, 90, 120 }; /* the times of the sleep timer, in minutes (0 = off) */
 static int s_sleep_pick; /* which of them was chosen: while the timer runs, this is the value that the popup shows as the chosen one */
-static int more_rows(void) { return sys_equalizer() >= 0 ? 4 : 3; }
-static int row_id(int line) { return line < 2 ? line : (line == 2 && sys_equalizer() >= 0) ? ROW_EQ : ROW_SLEEP; }
+static int more_rows(void) { return 4; }
+static int row_id(int line) { return line < 3 ? line : ROW_SLEEP; }
 static int row_values(int line)
 {
     int row = row_id(line);
@@ -451,7 +452,7 @@ static int row_values(int line)
 static int row_value(int line)
 {
     int row = row_id(line);
-    int v = row == ROW_SHUFFLE ? (music_shuffle() ? 1 : 0) : row == ROW_REPEAT ? music_repeat() : row == ROW_EQ ? sys_equalizer() : (music_sleep_left() > 0 ? s_sleep_pick : 0);
+    int v = row == ROW_SHUFFLE ? (music_shuffle() ? 1 : 0) : row == ROW_REPEAT ? music_repeat() : row == ROW_EQ ? music_equalizer() : (music_sleep_left() > 0 ? s_sleep_pick : 0);
     return (int)clampf((float)v, 0, (float)(row_values(line) - 1));
 }
 static void row_set(int line, int v)
@@ -461,9 +462,12 @@ static void row_set(int line, int v)
         music_set_shuffle(v);
     else if (row == ROW_REPEAT)
         music_set_repeat(v);
-    else if (row == ROW_EQ)
+    else if (row == ROW_EQ) {
+        g_equalizer = (signed char)v; /* the setting of psp5 (psp5.cfg), the sound of the player, and the PSP's own for the XMB's music player */
+        music_set_equalizer(v);
         sys_set_equalizer(v);
-    else {
+        config_save(PSP5_DATA_DIR);
+    } else {
         v = (int)clampf((float)v, 0, 6);
         s_sleep_pick = v;
         music_set_sleep(SLEEP_MIN[v]);

@@ -45,7 +45,7 @@ wherever it can, but it doesn't copy the console in everything.
     <td width="50%"><img src="docs/screenshots/settings-appearance.png" alt="Settings, Appearance"><br><sub><b>System → Appearance</b> – highlight a theme to see it, Confirm to use it (here Cosmic Red)</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/settings-screen-sound.png" alt="Settings, Screen and Sound"><br><sub><b>Settings → Screen and Sound</b> – the PSP's brightness, backlight timer, volume, equalizer and AVLS</sub></td>
+    <td width="50%"><img src="docs/screenshots/settings-screen-sound.png" alt="Settings, Screen and Sound"><br><sub><b>Settings → Screen and Sound</b> – the PSP's brightness, backlight timer, volume and AVLS, and the player's equalizer</sub></td>
     <td width="50%"><img src="docs/screenshots/settings-controls.png" alt="Settings, Controls"><br><sub><b>Settings → Controls</b> – the PSP's own confirm button, and which button does what in psp5 authentic</sub></td>
   </tr>
   <tr>
@@ -108,7 +108,7 @@ Each one opens a list over the whole width of the screen; folders show as folder
 - **Shows:** title, artist and album art (from the file, or a `cover.jpg` / `folder.jpg` in the folder).
 - **Playlists:** a `.m3u` or `.m3u8` file shows in the list (after the folders, with an *M3U* badge) and opens like a folder: its songs are the list, ✕ plays one and the playlist goes on from there, ○ goes back to the folder. The songs can lie in any folder or on the other storage.
   A path in the playlist is read relative to the folder of the playlist (`Rock/a.mp3`, `../a.mp3`) or whole (`ms0:/MUSIC/Rock/a.mp3`); a path made on a computer (`C:\Music\a.mp3`) is looked for by its file name next to the playlist. Up to 1000 songs; a song that is gone or that the player cannot play is skipped. Save the playlist as UTF-8 (`.m3u8`). A playlist that also has videos in it shows only its songs here (the videos are for the [Videos](#videos) screen).
-- **Player:** a progress bar you can jump in (10 seconds a step), volume, shuffle, repeat (off, one song, the whole folder), the equalizer and a **sleep timer** (the music stops after 15, 30, 45 minutes, 1 h, 1 h 30 min or 2 h).
+- **Player:** a progress bar you can jump in (10 seconds a step), volume, shuffle, repeat (off, one song, the whole folder), an **equalizer** of its own (Off, Heavy, Pops, Jazz, Unique) and a **sleep timer** (the music stops after 15, 30, 45 minutes, 1 h, 1 h 30 min or 2 h).
 - **Keeps playing** while you browse your games or use the File Manager, and the PSP's ♪ button shows the player as a popup.
 
 #### Videos
@@ -162,7 +162,7 @@ If a video does not play, or the PSP stops while one plays, `PSP5/logs/Video.log
   - *System* – *Console Information* (nickname, model, system software, the whole version of ARK, MAC address, last IP address, free RAM, battery, and where psp5 authentic comes from), *Appearance* (*Show Game art* and the themes),
     *Language*, *Date and Time* (the date and time that psp5 authentic shows: *Daylight Saving* removes or adds one hour, *Date Format* and *Time Format* choose how they are written; the PSP's own clock is never changed), *ARK-5 Settings* or *ARK-4 Settings* (ARK's own options: USB charge, WPA2, hide pictures, regions ...), *Performance* (CPU speed, extra memory, caches) and *Plugins* (switch each plugin on or off, and *Manage Plugins* to install a new plugin and to install or uninstall one in more or fewer places).
   - *Storage* – Console Storage (see below), the File Manager and USB Mode (the PSP as a drive on your computer; if the computer has not found it after 5 seconds, USB is switched off and on once by itself; **on a PSP Go the computer may not see the PSP in USB Mode** (see *Supported devices*: please try it and tell us), and the screen then points to the XMB's own USB connection).
-  - *Screen and Sound* – the PSP's own brightness, backlight timer (psp5 authentic remembers it), volume, equalizer and AVLS.
+  - *Screen and Sound* – the PSP's own brightness, backlight timer (psp5 authentic remembers it), volume and AVLS, and the equalizer of psp5's music player (the same setting as in the player's ⋯ popup).
   - *Controls* – the PSP's own confirm button, and which buttons confirm, go back, open the options and the power menu.
 
   A setting with several values opens a popup when you press Confirm on it.
