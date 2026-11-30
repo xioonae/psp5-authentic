@@ -142,11 +142,13 @@ If a video does not play, or the PSP stops while one plays, `PSP5/logs/Video.log
 
 ### File Manager and FTP Server
 
-- **File Manager** (*Settings → Storage*). Browse the Memory Stick (and the internal storage on a PSP Go) and copy, move, rename, delete or make folders (the options are on START).
+- **File Manager** (*Settings → Storage*). Browse the Memory Stick (and the internal storage on a PSP Go) and copy, move, rename, delete, unpack archives or make folders and empty text files (the options are on START). Every file and folder has an empty tick in front of it; □ ticks it.
   When a name is taken it asks: *Overwrite*, *Skip*, *Merge* (folders), *Rename* or *Cancel*, with *Apply to All* for the rest.
   - **✕ opens the file:** a video in the video player and a picture in the image viewer (L and R go to the one before and after in the folder), a song starts playing (and the songs of the folder after it; the ♪ button of the PSP has the player),
     a playlist (`.m3u`, `.m3u8`) asks **Open** or **Edit**: *Open* shows its songs and videos like a folder (✕ on a song plays the songs of the playlist from there, ✕ on a video plays its videos; ○ goes back; nothing can be copied or deleted in there), *Edit* opens it in the text editor,
     and a file that has no formatting (plain text: `.txt`, `.ini`, `.cfg`, `.log` ... anything that is text, up to 1 MB) opens in the **text editor**, which lets you change it when the file allows it and only read it when not.
+  - **Archives:** ✕ on a `.zip`, `.tar`, `.tar.gz` / `.tgz` or `.gz` asks **Extract here** or **Extract to ms0:/** (as ARK's launcher does) and unpacks into a new folder named like the archive (`name (2)` when it is taken: nothing is replaced), with the progress in a popup like a copy (○ stops it). A `.rar` or `.7z` is not unpacked: a message says so.
+  - **New text file** (START) asks for a name on the keyboard, shows it with `.txt` at the end in a question, and makes an empty file when you confirm; ✕ on it opens the text editor.
   - **The text editor** works a line at a time, as ARK's does: ↑ ↓ choose a line (held, they go faster the longer they are held), L / R eight lines, ✕ opens the PSP's own keyboard with the line in it, □ adds a line below, and START has *Save*, *New line above*, *Copy line*, *Paste line*, *Delete line*, *Undo* and *Go to line*;
     ○ leaves and asks whether to save when something was changed. A file is written under a temporary name and put in place, so a full card leaves the old file as it was; the line ending (LF or CRLF), a UTF-8 byte order mark and the end of the last line are kept.
   - A file that is not UTF-8 text (or has a line over 1000 bytes) is only read (START: *Go to line*, *Copy line*), and a file that is not text (a program, an ISO) says that it cannot be opened.
@@ -205,7 +207,7 @@ psp5 authentic keeps a short log for each part of the program in the folder `PSP
 | `Music.log` | a song that could not be started or stopped on a decoder error |
 | `Video.log` | a video that could not be played, played badly, or a PSP that stopped while one was opened, played or closed |
 | `Picture.log` | a picture that could not be shown |
-| `File Manager.log` | a copy, move, delete, rename or text-editor save that failed |
+| `File Manager.log` | a copy, move, delete, extraction, rename, new file or text-editor save that failed |
 | `FTP.log` | the FTP Server or the Wi-Fi connection that failed |
 | `System.log` | a start that did not finish, a game that could not be started or deleted, saved data or a plugin that could not be removed or installed |
 

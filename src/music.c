@@ -9,7 +9,6 @@
 #include <pspmp3.h>
 #include <pspatrac3.h>
 #include <pspsysmem.h>
-#include <psppower.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -65,14 +64,7 @@ static int s_pace_frames, s_pace_late, s_pace_slow; /* the blocks counted; those
 static int s_pace_worst, s_pace_worst_budget, s_pace_worst_read, s_pace_worst_dec; /* the longest work (µs), how long that block lasts, and the part of it that the AAC code measured as reading and decoding */
 static int s_pace_read, s_pace_dec; /* the last block's reading and decoding (µs), measured by the AAC code (0 for the other kinds) */
 static int s_bad_frames, s_bad_at;  /* the blocks of a song that the AAC decoder could not decode, and the second of the song of the first one */
-/* TEMPORARY, to find out why an .m4a crackles on a PSP-1000 (see DEVELOPER-NOTES, "Crackling in .m4a songs"): after the first s_diag_blocks blocks of an AAC song one line goes in Music.log (also when all went well),
- * with the CPU clock, how the work for the blocks was spread, what reading and decoding took, and what the audio output did. To be taken out when the cause is found. */
-static int s_diag_blocks = 600;     /* about 14 seconds of a song of 44.1 kHz; 0 = never */
-static int s_diag_done, s_diag_songs; /* the line has been written for this song; the songs that have had it in this run (at most four) */
-static int s_pace_hist[6];          /* the work: under 5 ms, under 10, under 15, under 20, up to the length of the block, longer */
-static long long s_pace_sum_work, s_pace_sum_read, s_pace_sum_dec, s_out_sum; /* µs */
-static int s_pace_max_read, s_pace_max_dec; /* the longest reading and decoding of one block (µs) */
-static int s_out_min = 0x7FFFFFFF, s_out_dry, s_out_err, s_out_err_code; /* what the audio output call did: the shortest wait (µs), the blocks where it did not wait (under 1 ms), the calls that failed, the last answer of a failed one */
+static int s_out_err, s_out_err_code; /* the calls of the audio output that failed in this song (its answer was never looked at before) and the last answer */
 
 /* --- commands from the screen (one writer, one reader) --- */
 
@@ -1293,14 +1285,6 @@ static void pace_count(long long work, int samples)
         work = 60000000;
     long long budget = (long long)samples * 1000000 / (s_rate > 0 ? s_rate : 44100);
     s_pace_frames++;
-    s_pace_hist[work < 5000 ? 0 : work < 10000 ? 1 : work < 15000 ? 2 : work < 20000 ? 3 : work <= budget ? 4 : 5]++;
-    s_pace_sum_work += work;
-    s_pace_sum_read += s_pace_read;
-    s_pace_sum_dec += s_pace_dec;
-    if (s_pace_read > s_pace_max_read)
-        s_pace_max_read = s_pace_read;
-    if (s_pace_dec > s_pace_max_dec)
-        s_pace_max_dec = s_pace_dec;
     if (work > budget)
         s_pace_late++;
     if (work * 4 > budget * 3)
@@ -1313,32 +1297,12 @@ static void pace_count(long long work, int samples)
     }
 }
 
-/* what the audio output call did with the block that went out: how long it waited (it waits for the block before to be played, so a call that does not wait means that the audio ran dry), whether it failed;
- * after the first s_diag_blocks blocks of an AAC song (the ones that the AAC code measured) the diagnostic line goes in the log */
-static void pace_output(int rc, int waited, int counted)
+/* the audio output call has answered: a failure is counted for the song's entry (the block was lost) */
+static void pace_output(int rc)
 {
     if (rc < 0) {
         s_out_err++;
         s_out_err_code = rc;
-    }
-    if (!counted)
-        return;
-    s_out_sum += waited;
-    if (waited < s_out_min)
-        s_out_min = waited;
-    if (waited < 1000)
-        s_out_dry++;
-    if (s_diag_blocks > 0 && !s_diag_done && s_pace_frames >= s_diag_blocks && (s_pace_read || s_pace_dec) && s_diag_songs < 4) {
-        int n = s_pace_frames;
-        s_diag_done = 1;
-        s_diag_songs++;
-        logs_fail(LOG_MUSIC, "Diagnostic of a '.%s' song (%d Hz, %d KB), its first %d blocks, CPU %d MHz, bus %d MHz: the work for a block took under 5 ms in %d blocks, 5 to 10 ms in %d, 10 to 15 ms in %d, 15 to 20 ms in %d, "
-                  "20 ms up to the length of the block (%d.%d ms) in %d, and longer than the block in %d; the longest took %d.%d ms; on average %d us, of which reading %d us (the longest %d us) and decoding %d us (the longest %d us); "
-                  "the audio output call waited %d us on average and %d us at the least, under 1 ms in %d blocks, and failed %d times (the last answer 0x%08x).",
-                  kind_of(s_path), s_rate, (int)(s_size / 1024), n, scePowerGetCpuClockFrequencyInt(), scePowerGetBusClockFrequencyInt(),
-                  s_pace_hist[0], s_pace_hist[1], s_pace_hist[2], s_pace_hist[3], s_pace_worst_budget / 1000, s_pace_worst_budget % 1000 / 100, s_pace_hist[4], s_pace_hist[5],
-                  s_pace_worst / 1000, s_pace_worst % 1000 / 100, (int)(s_pace_sum_work / n), (int)(s_pace_sum_read / n), s_pace_max_read, (int)(s_pace_sum_dec / n), s_pace_max_dec,
-                  (int)(s_out_sum / n), s_out_min, s_out_dry, s_out_err, (unsigned)s_out_err_code);
     }
 }
 
@@ -1355,16 +1319,13 @@ static void pace_report(void)
     }
     if (s_codec && s_bad_frames > 0)
         logs_fail(LOG_MUSIC, "%d blocks of a '.%s' song (%d Hz) could not be decoded and were played as silence, the first at second %d.", s_bad_frames, kind_of(s_path), s_rate, s_bad_at);
+    if (s_codec && s_out_err > 0)
+        logs_fail(LOG_MUSIC, "The audio output refused %d blocks of a '.%s' song (%d Hz), the last answer was 0x%08x.", s_out_err, kind_of(s_path), s_rate, (unsigned)s_out_err_code);
     s_pace_prev = 0;
     s_pace_frames = s_pace_late = s_pace_slow = 0;
     s_pace_worst = s_pace_worst_budget = s_pace_worst_read = s_pace_worst_dec = s_pace_read = s_pace_dec = 0;
     s_bad_frames = s_bad_at = 0;
-    s_diag_done = 0;
-    memset(s_pace_hist, 0, sizeof(s_pace_hist));
-    s_pace_sum_work = s_pace_sum_read = s_pace_sum_dec = s_out_sum = 0;
-    s_pace_max_read = s_pace_max_dec = 0;
-    s_out_min = 0x7FFFFFFF;
-    s_out_dry = s_out_err = s_out_err_code = 0;
+    s_out_err = s_out_err_code = 0;
 }
 
 static void close_track(void)
@@ -1477,13 +1438,11 @@ static int play_frame(void)
     else
         memcpy(o, pcm, (size_t)samples * 2 * sizeof(short));
     const void *out = o;
-    long long t_before = sceKernelGetSystemTimeWide();
-    int counted = s_pace_prev != 0;
-    if (counted)
-        pace_count(t_before - s_pace_prev, samples);
+    if (s_pace_prev)
+        pace_count(sceKernelGetSystemTimeWide() - s_pace_prev, samples);
     int rc = sceAudioSRCOutputBlocking(PSP_AUDIO_VOLUME_MAX, (void *)out);
     s_pace_prev = sceKernelGetSystemTimeWide();
-    pace_output(rc, (int)(s_pace_prev - t_before), counted);
+    pace_output(rc);
     s_elapsed = s_decoded;
     return 1;
 }

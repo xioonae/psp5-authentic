@@ -31,6 +31,7 @@
 #include "power.h"
 #include "popup.h"
 #include "look.h"
+#include "unpack.h"
 
 #define LIST_X   24.0f
 #define LIST_W   432.0f
@@ -98,18 +99,20 @@ static char *s_clip[MAX_CLIP];
 static int s_clip_n, s_clip_move;
 
 /* --- meny --- */
-enum { M_NONE, M_OPTIONS, M_DELETE, M_PLAYLIST };
-enum { A_PASTE, A_COPY, A_MOVE, A_RENAME, A_DELETE, A_NEWDIR, A_DELETE_YES, A_CANCEL, A_PL_OPEN, A_PL_EDIT };
+enum { M_NONE, M_OPTIONS, M_DELETE, M_PLAYLIST, M_ARCHIVE, M_CREATE };
+enum { A_PASTE, A_COPY, A_MOVE, A_RENAME, A_DELETE, A_NEWDIR, A_DELETE_YES, A_CANCEL, A_PL_OPEN, A_PL_EDIT, A_NEWTXT, A_CREATE_YES, A_X_HERE, A_X_ROOT };
 static int s_menu, s_menu_sel, s_menu_n, s_menu_act[8];
 static float s_menu_anim;
-static int s_menu_ask;       /* the open (or fading) popup is the delete question */
+static int s_menu_ask;       /* the open (or fading) popup is a question (the delete question, or the one about a new text file) */
+static char s_arch[MAX_PATH];   /* the archive that the popup of M_ARCHIVE is about */
+static char s_new_name[256];    /* the name of the text file that the question of M_CREATE is about, with its ".txt" */
 static char s_ask_lines[4][96]; /* the question, wrapped */
 static int s_ask_n;
 static char s_ask_sub[24];   /* size of the one file that goes, else empty */
 
 /* --- arbetstråden --- */
-enum { OP_COPY, OP_MOVE, OP_DELETE };
-enum { R_OK, R_FAILED, R_NO_SPACE, R_CANCELLED, R_NOT_DELETED, R_INTO_ITSELF }; /* R_NOT_DELETED: moved to another card, but the original could not all be removed */
+enum { OP_COPY, OP_MOVE, OP_DELETE, OP_EXTRACT };
+enum { R_OK, R_FAILED, R_NO_SPACE, R_CANCELLED, R_NOT_DELETED, R_INTO_ITSELF, R_BAD_ARCHIVE, R_X_PARTIAL }; /* R_NOT_DELETED: moved to another card, but the original could not all be removed */
 /* What can be done when a name is taken in the place where a file or a folder is to go (the question of the screen; the worker waits for it). CF_REPLACE is
  * the choice that the screen calls Overwrite. */
 enum { CF_REPLACE, CF_SKIP, CF_MERGE, CF_RENAME, CF_CANCEL, CF_NONE = -1 };
@@ -129,6 +132,8 @@ static struct {
     char ask_name[256], ask_dir[MAX_PATH], answer_name[256];
     int ask_src_dir, ask_dst_dir, ask_same, ask_more;
     int all_dd, all_other;        /* an answer given "for all": one for a folder onto a folder, one for the rest (CF_NONE = ask) */
+    char made[256];               /* an extraction: the name of the folder that it made (it is the highlighted row afterwards) */
+    int x_kind, x_skipped, x_damaged, x_files; /* an extraction: the kind of archive, and what the unpacking left out, took away again and made (for the log) */
 } W = { .thread = -1 };
 
 /* --- the question about a name that is taken (the worker waits for it) --- */
@@ -798,8 +803,63 @@ static int transfer_item(const char *src, int is_dir, const char *destdir)
     return R_CANCELLED;
 }
 
+/* An extraction (✕ on an archive, then Extract here / Extract to ms0:/): the unpacking tells how far it is, the popup shows it */
+static void extract_progress(void *ctx, const char *name, u64 done, u64 total)
+{
+    (void)ctx;
+    W.done = done;
+    W.total = total;
+    if (name[0])
+        snprintf(W.current, sizeof(W.current), "%s", name);
+}
+
+/* The archive is W.src[0] and W.dest is the folder that gets a new folder named like the archive (a name that is taken makes "name (2)": nothing that is there is ever replaced). The room is
+ * asked first (R_NO_SPACE before anything is made), an archive that cannot be read leaves nothing behind, and one that is stopped leaves what was unpacked (whole files only). */
+static int extract_archive(void)
+{
+    const char *archive = W.src[0];
+    int kind = unpack_kind(base_name(archive));
+    char folder[256], target[MAX_PATH];
+    W.x_kind = kind;
+    unpack_folder_name(folder, sizeof(folder), base_name(archive));
+    snprintf(W.current, sizeof(W.current), "%s", base_name(archive));
+    u64 need = 0, free_b, total_b;
+    int nr = unpack_need(archive, kind, &need);
+    if (nr == UPR_BAD)
+        return R_BAD_ARCHIVE;
+    if (nr != UPR_OK)
+        return fail_at(R_FAILED, "opening the archive", nr);
+    if (need && dev_space(W.dest, &free_b, &total_b) && need + 1024 * 1024 > free_b)
+        return R_NO_SPACE;
+    if (!unique_dest(target, sizeof(target), W.dest, folder, 1))
+        return fail_at(R_FAILED, "no free name for the folder", 0);
+    int mk = sceIoMkdir(target, 0777);
+    if (mk < 0 || !path_exists(target))
+        return fail_at(R_FAILED, "making the folder", mk);
+    snprintf(W.made, sizeof(W.made), "%s", base_name(target));
+    UnpackJob job;
+    memset(&job, 0, sizeof(job));
+    job.cancel = &W.cancel;
+    job.progress = extract_progress;
+    int up = unpack_extract(archive, kind, target, &job);
+    W.x_skipped = job.skipped;
+    W.x_damaged = job.damaged;
+    W.x_files = job.files;
+    int r = up == UPR_OK ? R_OK : up == UPR_PARTIAL ? R_X_PARTIAL : up == UPR_CANCELLED ? R_CANCELLED : up == UPR_BAD ? R_BAD_ARCHIVE : fail_at(write_failed(target), "unpacking", job.io_code);
+    if (r != R_OK && r != R_X_PARTIAL && !job.files && !job.dirs) {
+        sceIoRmdir(target); /* (nothing was made: the empty folder is not left) */
+        W.made[0] = 0;
+    }
+    return r;
+}
+
 static int worker(SceSize args, void *argp)
 {
+    if (W.op == OP_EXTRACT) {
+        W.result = extract_archive();
+        W.running = 0;
+        return 0;
+    }
     int is_dir[MAX_CLIP], r = R_OK;
     u64 bytes = 0, items = 0, need = 0;
     for (int i = 0; i < W.n; i++) {
@@ -865,15 +925,17 @@ static void start_op(int op, char **paths, int n, const char *dest)
     W.result = R_OK;
     s_fail_what = NULL;
     W.idx = W.partial = 0;
+    W.made[0] = 0;
+    W.x_kind = W.x_skipped = W.x_damaged = W.x_files = 0;
     W.ask = 0;
     W.all_dd = W.all_other = CF_NONE;
-    W.buf = op == OP_DELETE ? NULL : malloc(COPY_BUF);
+    W.buf = op == OP_DELETE || op == OP_EXTRACT ? NULL : malloc(COPY_BUF);
     W.running = 1;
-    W.thread = (op == OP_DELETE || W.buf)
+    W.thread = (op == OP_DELETE || op == OP_EXTRACT || W.buf)
                    ? sceKernelCreateThread("psp5_files", worker, 0x28, 0x10000, PSP_THREAD_ATTR_USER, NULL)
                    : -1;
     if (W.thread >= 0)
-        logs_step_later(LOG_FILES, op == OP_COPY ? "a copy" : op == OP_MOVE ? "a move" : "a delete"); /* (taken away by finish_op) */
+        logs_step_later(LOG_FILES, op == OP_COPY ? "a copy" : op == OP_MOVE ? "a move" : op == OP_EXTRACT ? "an extraction" : "a delete"); /* (taken away by finish_op) */
     if (W.thread >= 0 && sceKernelStartThread(W.thread, 0, NULL) < 0) {
         sceKernelDeleteThread(W.thread);
         W.thread = -1;
@@ -884,7 +946,7 @@ static void start_op(int op, char **paths, int n, const char *dest)
             free(W.src[i]);
         free(W.buf);
         W.buf = NULL;
-        logs_fail(LOG_FILES, "A copy, move or delete could not start: no thread or no memory for the copy buffer.");
+        logs_fail(LOG_FILES, "A copy, move, delete or extraction could not start: no thread or no memory for the copy buffer.");
         toast(L(S_F_FAILED));
         sound_play(SND_ERROR);
     }
@@ -1091,7 +1153,7 @@ static void ask_build(void);
 static void open_menu(int kind)
 {
     s_menu = kind;
-    s_menu_ask = kind == M_DELETE;
+    s_menu_ask = kind == M_DELETE || kind == M_CREATE;
     s_menu_n = 0;
     s_menu_sel = 0;
     if (kind == M_OPTIONS) {
@@ -1105,9 +1167,18 @@ static void open_menu(int kind)
             add_act(A_DELETE);
         }
         add_act(A_NEWDIR);
+        add_act(A_NEWTXT);
     } else if (kind == M_PLAYLIST) { /* ✕ on a playlist: open it like a folder, or edit it as text */
         add_act(A_PL_OPEN);
         add_act(A_PL_EDIT);
+    } else if (kind == M_ARCHIVE) { /* ✕ on an archive: the new folder goes in this folder, or in the root of the card (as the launcher of ARK asks it) */
+        add_act(A_X_HERE);
+        if (strlen(s_path) > 5) /* ("ms0:/": the root is here already) */
+            add_act(A_X_ROOT);
+    } else if (kind == M_CREATE) { /* the question about a new text file: its name, with the ".txt", is in the text */
+        add_act(A_CREATE_YES);
+        add_act(A_CANCEL);
+        ask_build();
     } else {
         add_act(A_DELETE_YES);
         add_act(A_CANCEL);
@@ -1127,6 +1198,15 @@ static const char *act_label(int act, char *buf, int size)
     case A_DELETE:
     case A_DELETE_YES: return L(S_F_DELETE);
     case A_NEWDIR:     return L(S_F_NEWDIR);
+    case A_NEWTXT:     return L(S_F_NEWTXT);
+    case A_CREATE_YES: return L(S_F_CREATE);
+    case A_X_HERE:     return L(S_F_EXTRACT_HERE);
+    case A_X_ROOT: {
+        char root[8];
+        snprintf(root, sizeof(root), "%.5s", s_path);
+        snprintf(buf, size, L(S_F_EXTRACT_TO), root);
+        return buf;
+    }
     case A_PL_OPEN:    return L(S_F_OPEN);
     case A_PL_EDIT:    return L(S_F_EDIT);
     }
@@ -1137,6 +1217,14 @@ static const char *act_label(int act, char *buf, int size)
  * that it cannot be undone and, for one file, how big it is. */
 static void ask_build(void)
 {
+    if (s_menu == M_CREATE) { /* Create the text file "notes.txt"? */
+        char text[320], shown[96];
+        text_ellipsis(shown, sizeof(shown), s_new_name, 0.5f, 150);
+        snprintf(text, sizeof(text), L(S_F_NEWTXT_Q), shown);
+        s_ask_sub[0] = 0;
+        s_ask_n = text_wrap(text, 0.5f, POPUP_ASK_W - 24, s_ask_lines, 4);
+        return;
+    }
     int n = marked_count();
     const FileEntry *one = n == 0 && s_count ? &s_items[s_sel] : NULL;
     for (int i = 0; n == 1 && i < s_count; i++)
@@ -1199,7 +1287,7 @@ static int make_folder(const char *dir, const char *name)
 static void name_problem(int rn)
 {
     if (rn == RN_FAILED)
-        logs_fail(LOG_FILES, "A rename or a new folder was refused by the card (the name was fine and free).");
+        logs_fail(LOG_FILES, "A rename, a new folder or a new text file was refused by the card (the name was fine and free).");
     toast(L(rn == RN_BAD ? S_F_BAD_NAME : rn == RN_EXISTS ? S_F_EXISTS : S_F_FAILED));
     sound_play(SND_ERROR);
 }
@@ -1232,6 +1320,64 @@ static void new_folder(void)
         return;
     }
     load(name, s_sel);
+}
+
+/* A new empty text file `name` (it has its ".txt") in `dir` */
+static int make_text(const char *dir, const char *name)
+{
+    if (!valid_name(name))
+        return RN_BAD;
+    char path[MAX_PATH];
+    join(path, sizeof(path), dir, name);
+    if (path_exists(path))
+        return RN_EXISTS;
+    SceUID fd = sceIoOpen(path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
+    if (fd < 0)
+        return RN_FAILED;
+    sceIoClose(fd);
+    return path_exists(path) ? RN_OK : RN_FAILED;
+}
+
+/* New text file: the keyboard asks for the name, then a question shows the name with its ".txt" at the end and waits for Create or Cancel (a name that is bad or taken is told at once, before it) */
+static void new_text(void)
+{
+    char typed[256], name[300], path[MAX_PATH];
+    if (!osk_input(L(S_F_NEWTXT), L(S_F_NEWTXT), typed, sizeof(typed)))
+        return;
+    char *a = typed;
+    while (*a == ' ')
+        a++;
+    size_t n = strlen(a);
+    while (n && a[n - 1] == ' ')
+        a[--n] = 0;
+    if (!n) {
+        name_problem(RN_BAD);
+        return;
+    }
+    snprintf(name, sizeof(name), "%s%s", a, n >= 4 && !strcasecmp(a + n - 4, ".txt") ? "" : ".txt"); /* (a name that has ".txt" already does not get it twice) */
+    join(path, sizeof(path), s_path, name);
+    if (!valid_name(name)) {
+        name_problem(RN_BAD);
+        return;
+    }
+    if (path_exists(path)) {
+        name_problem(RN_EXISTS);
+        return;
+    }
+    snprintf(s_new_name, sizeof(s_new_name), "%s", name);
+    open_menu(M_CREATE);
+}
+
+static void create_text(void)
+{
+    int rn = make_text(s_path, s_new_name);
+    if (rn != RN_OK) {
+        name_problem(rn);
+        return;
+    }
+    toast(L(S_F_DONE));
+    sound_play(SND_SELECT);
+    load(s_new_name, s_sel); /* (the new file is the highlighted row) */
 }
 
 /* ---------------------------------------------------------------------- */
@@ -1459,7 +1605,13 @@ static void open_file(const FileEntry *e)
         open_viewer(e, 0);
     else if (playlist_is_name(e->name))
         open_menu(M_PLAYLIST); /* Open (like a folder) or Edit (as text) */
-    else if (music_supported(e->name))
+    else if (unpack_kind(e->name) == UP_ARK) { /* .rar and .7z: only ARK's own launcher can unpack them */
+        toast(L(S_F_X_NOT_SUPPORTED));
+        sound_play(SND_ERROR);
+    } else if (unpack_kind(e->name) != UP_NONE) { /* .zip, .tar, .tar.gz, .tgz, .gz: where is it to be unpacked? */
+        join(s_arch, sizeof(s_arch), s_path, e->name);
+        open_menu(M_ARCHIVE);
+    } else if (music_supported(e->name))
         play_song(e);
     else
         open_text(e);
@@ -1518,6 +1670,19 @@ static void run_act(int act)
     case A_NEWDIR:
         new_folder();
         break;
+    case A_NEWTXT:
+        new_text();
+        break;
+    case A_CREATE_YES:
+        create_text();
+        break;
+    case A_X_HERE:
+    case A_X_ROOT: {
+        char *one[1] = { s_arch }, dest[MAX_PATH];
+        snprintf(dest, sizeof(dest), act == A_X_ROOT ? "%.5s" : "%s", s_path); /* (the root of the card, "ms0:/", or this folder) */
+        start_op(OP_EXTRACT, one, 1, dest);
+        break;
+    }
     case A_DELETE:
         open_menu(M_DELETE);
         break;
@@ -1668,8 +1833,16 @@ static void finish_op(void)
     s_cf = 0;
     if (op == OP_MOVE && r == R_OK)
         clear_clip();
-    static const StrId msg[] = { S_F_DONE, S_F_FAILED, S_F_NO_SPACE, S_F_CANCELLED, S_F_NOT_DELETED, S_F_INTO_ITSELF };
-    if (r == R_FAILED || r == R_NO_SPACE || r == R_NOT_DELETED) {
+    static const StrId msg[] = { S_F_DONE, S_F_FAILED, S_F_NO_SPACE, S_F_CANCELLED, S_F_NOT_DELETED, S_F_INTO_ITSELF, S_F_BAD_ARCHIVE, S_F_X_PARTIAL };
+    if (op == OP_EXTRACT && r != R_OK && r != R_CANCELLED) {
+        static const char *const kinds[] = { "", "zip", "tar", "tar.gz", "gz" };
+        char how[140] = "";
+        if (s_fail_what)
+            snprintf(how, sizeof(how), " The first thing that failed: %s, the PSP said 0x%08x.", s_fail_what, (unsigned)s_fail_code);
+        logs_fail(LOG_FILES, "An extraction of a .%s archive %s (%d files made, %d left out, %d taken away because they were damaged).%s", kinds[W.x_kind >= 0 && W.x_kind <= 4 ? W.x_kind : 0],
+                  r == R_NO_SPACE ? "stopped: the card is full" : r == R_BAD_ARCHIVE ? "failed: the archive is damaged or cannot be read" : r == R_X_PARTIAL ? "was done, but entries were left out" : "did not finish",
+                  W.x_files, W.x_skipped, W.x_damaged, how);
+    } else if (r == R_FAILED || r == R_NO_SPACE || r == R_NOT_DELETED) {
         char how[140] = "";
         if (s_fail_what)
             snprintf(how, sizeof(how), " The first thing that failed: %s, the PSP said 0x%08x.", s_fail_what, (unsigned)s_fail_code);
@@ -1681,6 +1854,8 @@ static void finish_op(void)
     char keep[256] = "";
     if (s_count)
         snprintf(keep, sizeof(keep), "%s", s_items[s_sel].name);
+    if (op == OP_EXTRACT && W.made[0])
+        snprintf(keep, sizeof(keep), "%s", W.made); /* (the new folder is the highlighted row) */
     load(keep, s_sel); /* raderat: samma rad */
 }
 
@@ -1907,7 +2082,7 @@ static void draw_list(float a, float slide)
         text_draw(SCREEN_W / 2, 140, 0.66f, 0, fade(TEXT_DIM, a), ALIGN_CENTER, L(S_F_EMPTY));
         return;
     }
-    int any = marked_count() > 0;
+    int ticks = !s_pl && !s_pick; /* a tick in front of every file and folder, as in Manage Games and Manage Saved Data (an open playlist and the choice of a place have nothing to mark) */
     float bottom = LIST_TOP + ROWS * ROW_H;
     gfx_clip(0, LIST_TOP - 2, SCREEN_W, ROWS * ROW_H + 4);
     for (int i = (int)s_scroll; i < s_count && i <= (int)s_scroll + ROWS; i++) {
@@ -1923,7 +2098,7 @@ static void draw_list(float a, float slide)
             gfx_rect(LIST_X + 4, y + ROW_H - 1, LIST_W - 8, 1, RGBA(255, 255, 255, (int)(22 * a)));
         }
         float x = LIST_X + 8 + slide;
-        if (any) {
+        if (ticks && e->kind != KIND_DEVICE) {
             look_tick(x + LOOK_TICK_SIZE / 2, y + ROW_H / 2, e->marked, a);
             x += LOOK_TICK_SIZE + 6;
         }
@@ -1986,7 +2161,7 @@ static void draw_progress(void)
 {
     if (W.thread < 0)
         return;
-    StrId title = W.op == OP_COPY ? S_F_COPYING : W.op == OP_MOVE ? S_F_MOVING : S_F_DELETING;
+    StrId title = W.op == OP_COPY ? S_F_COPYING : W.op == OP_MOVE ? S_F_MOVING : W.op == OP_EXTRACT ? S_F_EXTRACTING : S_F_DELETING;
     float f = W.total ? clampf((float)W.done / (float)W.total, 0, 1) : 0;
     popup_progress(L(title), W.current, f, controls_glyph(PSP_CTRL_CIRCLE), L(S_F_CANCEL));
 }

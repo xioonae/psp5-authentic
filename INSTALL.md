@@ -182,9 +182,10 @@ It changes only what psp5 authentic shows. The PSP's own clock and settings stay
 ## File Manager
 
 *Settings → Storage → File Manager* lets you manage files right on the PSP. Confirm opens a folder, □ marks (the highlight stays on the row)
-files, Options (START) shows what you can do (copy, move, paste, rename, delete, new folder) and Back goes back (the first Back
+files, Options (START) shows what you can do (copy, move, paste, rename, delete, new folder, new text file) and Back goes back (the first Back
 clears the marks, and at the top it cancels a waiting copy or move before it leaves). Confirm on a file opens it: a song plays, a picture or a video opens in its viewer,
-a playlist asks whether to *Open* it (like a folder, to play a song or a video of it) or *Edit* it (as text; see *Playlists*), and a text file opens in the text editor.
+a playlist asks whether to *Open* it (like a folder, to play a song or a video of it) or *Edit* it (as text; see *Playlists*), an archive asks where to unpack it (see below), and a text file opens in the text editor.
+Every file and folder has an empty tick in front of it; □ ticks it (the first Back takes the ticks away).
 
 When you paste somewhere a file or a folder of that name is already, the File Manager asks what to do:
 
@@ -195,6 +196,10 @@ When you paste somewhere a file or a folder of that name is already, the File Ma
 - **Cancel** (or ○) stops the whole copy or move.
 
 **Apply to All** (△) uses your answer for the rest of the items without asking again. With it on, *Rename* does not open the keyboard: every item gets the next free name by itself (`name (2)`, `name (3)` and so on). A copy into the folder it is already in can only be renamed. Copies keep the dates of the originals.
+
+**Archives.** Confirm on a `.zip`, `.tar`, `.tar.gz` / `.tgz` or `.gz` file asks **Extract here** (in this folder) or **Extract to ms0:/** (in the root of the card; it is left out in the root itself), as the launcher of ARK does. The files go into a **new folder named like the archive** (`name (2)` when that name is taken, so nothing that is on the card is replaced); a popup shows the file that is being unpacked and how far it is, and ○ stops it. Names in the archive are made safe (`..` is never followed, a character that a FAT name cannot have becomes `_`); a ZIP file is checked, a damaged file is taken away again, and files with a password, packed with bzip2 or LZMA, and links are left out (*Done, but some files were left out*). **RAR and 7z are not supported.**
+
+**New text file** (Options, START) asks for a name on the PSP's keyboard and then shows a question with the name **with `.txt` at the end**: **Create** makes an empty text file in this folder (Confirm on it opens the text editor), **Cancel** (or ○) makes nothing. A name that already ends in `.txt` does not get it twice, and a name that is taken, or cannot be a name (`\ / : * ? " < > |`, or nothing), is told at once.
 
 ## FTP Server
 
