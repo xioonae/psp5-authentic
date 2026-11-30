@@ -386,7 +386,7 @@ Mp4 *mp4_open_audio(const char *path)
     }
     m->fpa = fopen(path, "rb");
     if (m->fpa)
-        setvbuf(m->fpa, NULL, _IOFBF, 32768);
+        setvbuf(m->fpa, NULL, _IOFBF, 4096); /* (a song is read a little at a time, like the MP3 library does: a block of 32 KB is a wait of 10 to 20 ms on a Memory Stick, and the player has 23 ms for a block of sound) */
     return m;
 }
 

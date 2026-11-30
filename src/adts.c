@@ -120,7 +120,7 @@ static long find_frame(Adts *a, long from)
 
 static void setup_reader(Adts *a)
 {
-    setvbuf(a->f, NULL, _IOFBF, 16384);
+    setvbuf(a->f, NULL, _IOFBF, 4096); /* (a little at a time: see mp4_open_audio) */
     a->fpos = 0;
 }
 

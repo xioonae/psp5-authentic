@@ -3,6 +3,14 @@
 All notable changes of **psp5 authentic**, a fork of [psp5](https://github.com/08Weber/psp5), originally made by Mille Weber (08Weber) and forked by Xioonae.
 Newest first. Changes that are not in a release yet are under *Unreleased*.
 
+## Unreleased
+
+### Music
+
+- **A try at the crackling of `.m4a` songs.** It was reported with a song from iTunes, and it also happened with the equalizer off. An `.m4a` (and an `.aac`) was read from the card in blocks of 32 KB, so every second or two the player waited for one long read (10 to 20 ms on a Memory Stick, when it has 23 ms to make each block of sound) and the sound could break up for a moment. `.m4a` and `.aac` files are read in blocks of 4 KB now.
+  *We could not reproduce the crackling on a PC: the AAC decoder gives the same sound as ffmpeg on 160 test streams (different encoder modes and bit rates, sample rates up to 96 kHz, loud noise, near silence, both window shapes), it needs about 1 ms of the 23 ms for a block in the emulator, and the equalizer does not clip it. So this is a fix of the most likely cause and not a certain one: if it still crackles, please tell us and attach `PSP5/logs/Music.log` (see the next point).*
+- **`Music.log` says when the music did not play smoothly.** When the work for blocks of sound (reading, decoding, the equalizer) took longer than the blocks last, the log says how many blocks, how long the longest took and, for AAC, how much of that was reading and how much decoding. When the AAC decoder cannot decode blocks, which then play as a moment of silence (a click), the log says how many and where the first is. Nothing is written when all goes well (no file names or other personal things are written).
+
 ## 1.3.2 – an equalizer that works and two fixes from the original psp5
 
 ### Music

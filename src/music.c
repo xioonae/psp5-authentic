@@ -55,6 +55,16 @@ static volatile int s_sleep_left;   /* the sleep timer: seconds left (rounded up
 static long long s_sleep_end;       /* ... and the time on the system clock (µs, 64 bits: a timer of two hours is longer than the 32 bits of sceKernelGetSystemTimeLow) at which the music stops; 0 = none (the thread only) */
 static char s_dir_pub[256];         /* the folder whose songs are playing */
 
+/* --- how well the player keeps up (it says so in Music.log when it did not) ---
+ * The work for a block of sound (reading, decoding, the equalizer: from the end of the last block going out to the start of the next one going out) must be shorter than the block lasts, or the audio
+ * runs dry and the sound crackles. The player counts the blocks where it was not, and the blocks that the AAC decoder could not decode (the player plays a moment of silence for those and goes on,
+ * which is a click). One entry for a song, when the song ends. */
+static long long s_pace_prev;       /* when the last block of sound went out (0 = the next block is not counted: a start, a jump, a pause) */
+static int s_pace_frames, s_pace_late, s_pace_slow; /* the blocks counted; those where the work took longer than the block lasts; those where it took more than three quarters of that */
+static int s_pace_worst, s_pace_worst_budget, s_pace_worst_read, s_pace_worst_dec; /* the longest work (µs), how long that block lasts, and the part of it that the AAC code measured as reading and decoding */
+static int s_pace_read, s_pace_dec; /* the last block's reading and decoding (µs), measured by the AAC code (0 for the other kinds) */
+static int s_bad_frames, s_bad_at;  /* the blocks of a song that the AAC decoder could not decode, and the second of the song of the first one */
+
 /* --- commands from the screen (one writer, one reader) --- */
 
 enum { CMD_LOAD, CMD_PAUSE, CMD_STOP, CMD_NEXT, CMD_PREV, CMD_SEEK, CMD_SHUFFLE, CMD_SLEEP };
@@ -985,6 +995,7 @@ static int aac_reopen(void)
 static int aac_frame(const short **pcm_out, int *samples_out, int *ch_out)
 {
     int len;
+    long long t0 = sceKernelGetSystemTimeWide();
     if (s_aac_m4) {
         if (s_aac_i >= mp4_audio_count(s_aac_m4))
             return 0;
@@ -1005,8 +1016,14 @@ static int aac_frame(const short **pcm_out, int *samples_out, int *ch_out)
             return -1;
         s_decoded = adts_time(s_aac_ts);
     }
-    if (len == 0 || !aac_decode(s_aac_dec, s_aac_buf, len, s_aac_pcm))
+    long long t1 = sceKernelGetSystemTimeWide();
+    if (len == 0 || !aac_decode(s_aac_dec, s_aac_buf, len, s_aac_pcm)) {
         memset(s_aac_pcm, 0, sizeof(s_aac_pcm)); /* (an empty or a damaged frame: a moment of silence, the song goes on) */
+        if (!s_bad_frames++)
+            s_bad_at = (int)s_decoded;
+    }
+    s_pace_read = (int)(t1 - t0);
+    s_pace_dec = (int)(sceKernelGetSystemTimeWide() - t1);
     *pcm_out = s_aac_pcm;
     *ch_out = 2;
     *samples_out = s_aac_skip ? 0 : AAC_FRAME;
@@ -1258,8 +1275,49 @@ static void publish_track(const Track *t)
     s_now_seq++;
 }
 
+static const char *kind_of(const char *path);
+
+/* a block of sound is about to go out: the work since the last one went out, against how long the last one lasts (the audio runs dry when the work is longer) */
+static void pace_count(long long work, int samples)
+{
+    if (work > 60000000)
+        work = 60000000;
+    long long budget = (long long)samples * 1000000 / (s_rate > 0 ? s_rate : 44100);
+    s_pace_frames++;
+    if (work > budget)
+        s_pace_late++;
+    if (work * 4 > budget * 3)
+        s_pace_slow++;
+    if (work > s_pace_worst) {
+        s_pace_worst = (int)work;
+        s_pace_worst_budget = (int)budget;
+        s_pace_worst_read = s_pace_read;
+        s_pace_worst_dec = s_pace_dec;
+    }
+}
+
+/* the song is over (or left): what the counters found goes in the log, once, and they start again */
+static void pace_report(void)
+{
+    if (s_codec && s_pace_late > 0) {
+        char aac[96] = "";
+        if (s_pace_worst_read || s_pace_worst_dec) /* (only the AAC code measures the two) */
+            snprintf(aac, sizeof(aac), "; reading took %d.%d ms and decoding %d.%d ms of it", s_pace_worst_read / 1000, s_pace_worst_read % 1000 / 100, s_pace_worst_dec / 1000, s_pace_worst_dec % 1000 / 100);
+        logs_fail(LOG_MUSIC, "A '.%s' song (%d Hz, %d KB) did not play smoothly: in %d of %d blocks of sound the work (reading, decoding, the equalizer) took longer than the block lasts, and in %d more it took over three quarters of that. The longest took %d.%d ms where the block lasts %d.%d ms%s.",
+                  kind_of(s_path), s_rate, (int)(s_size / 1024), s_pace_late, s_pace_frames, s_pace_slow - s_pace_late, s_pace_worst / 1000, s_pace_worst % 1000 / 100,
+                  s_pace_worst_budget / 1000, s_pace_worst_budget % 1000 / 100, aac);
+    }
+    if (s_codec && s_bad_frames > 0)
+        logs_fail(LOG_MUSIC, "%d blocks of a '.%s' song (%d Hz) could not be decoded and were played as silence, the first at second %d.", s_bad_frames, kind_of(s_path), s_rate, s_bad_at);
+    s_pace_prev = 0;
+    s_pace_frames = s_pace_late = s_pace_slow = 0;
+    s_pace_worst = s_pace_worst_budget = s_pace_worst_read = s_pace_worst_dec = s_pace_read = s_pace_dec = 0;
+    s_bad_frames = s_bad_at = 0;
+}
+
 static void close_track(void)
 {
+    pace_report();
     if (s_codec)
         s_codec->close();
     s_codec = NULL;
@@ -1369,7 +1427,10 @@ static int play_frame(void)
         eq_process(&s_eq, ch == 1 ? o : pcm, o, samples);
         out = o;
     }
+    if (s_pace_prev)
+        pace_count(sceKernelGetSystemTimeWide() - s_pace_prev, samples);
     sceAudioSRCOutputBlocking(PSP_AUDIO_VOLUME_MAX, (void *)out);
+    s_pace_prev = sceKernelGetSystemTimeWide();
     s_elapsed = s_decoded;
     return 1;
 }
@@ -1622,11 +1683,13 @@ static int player_thread(SceSize args, void *argp)
             s_in_cmd = 1;
             handle_command(s_q_cmd[t], s_q_arg[t]);
             s_in_cmd = 0;
+            s_pace_prev = 0; /* (a start, a jump or a pause took its time: the next block is not counted) */
             s_q_tail = (t + 1) % QUEUE;
             failures = 0;
         }
         sleep_check();
         if (s_state != MUSIC_PLAYING || !s_codec) {
+            s_pace_prev = 0;
             sceKernelDelayThread(10000);
             continue;
         }
