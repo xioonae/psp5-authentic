@@ -10,10 +10,10 @@ static const float BAND_HZ[EQ_BANDS] = { 100, 300, 1000, 3000, 10000 };
 /* dB in each band for Off, Heavy, Pops, Jazz, Unique */
 static const float BAND_DB[EQ_PRESETS][EQ_BANDS] = {
     { 0, 0, 0, 0, 0 },
-    { 6, 3, -1, 2, 4 },
-    { -1, 2, 4, 2, -1 },
-    { 3, 1, -1, 3, 5 },
-    { 5, 0, -3, 3, 6 },
+    { 9, 4.5f, -1.5f, 3, 6 },
+    { -1.5f, 3, 6, 3, -1.5f },
+    { 4.5f, 1.5f, -1.5f, 4.5f, 7.5f },
+    { 7.5f, 0, -4.5f, 4.5f, 9 },
 };
 
 float eq_band_db(int preset, int band)

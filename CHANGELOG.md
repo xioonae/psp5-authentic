@@ -3,15 +3,15 @@
 All notable changes of **psp5 authentic**, a fork of [psp5](https://github.com/08Weber/psp5), originally made by Mille Weber (08Weber) and forked by Xioonae.
 Newest first. Changes that are not in a release yet are under *Unreleased*.
 
-## Unreleased
+## 1.3.2 – an equalizer that works and two fixes from the original psp5
 
 ### Music
 
 - **The equalizer works now: psp5 has one of its own.** The *Equalizer* row (Off, Heavy, Pops, Jazz, Unique) used to set only **the PSP's own** equalizer, and that one belongs to the XMB's music player: it did nothing to the sound of psp5's player (found by trying it with headphones on while music played: no difference could be heard). psp5 authentic now runs the music through **its own equalizer** just before the sound goes out, for every song format (MP3, AAC, ATRAC3, WAV and the rest).
-  - It has **five bands** (100 Hz, 300 Hz, 1 kHz, 3 kHz, 10 kHz), and each preset is a different set of boosts and cuts of up to 6 dB: *Heavy* strong bass and treble, *Pops* the middle (voices), *Jazz* some bass and a bright top, *Unique* the most bass and treble with the middle taken down. A little of the boost is taken off first, so a loud song does not crackle; **with an equalizer on, the music is a little quieter**. With *Off* the sound is not touched at all.
+  - It has **five bands** (100 Hz, 300 Hz, 1 kHz, 3 kHz, 10 kHz), and each preset is a different set of boosts and cuts of up to 9 dB: *Heavy* strong bass and treble, *Pops* the middle (voices), *Jazz* some bass and a bright top, *Unique* the most bass and treble with the middle taken down. Part of the boost is taken off first, so a loud song does not crackle; **with an equalizer on, the music is a little quieter** (up to about 5 dB with *Heavy* and *Unique*). With *Off* the sound is not touched at all.
   - **The row in *Settings → Screen and Sound* and the row in the player's ⋯ popup are the same setting**, and the preset is kept (`equalizer=` in `psp5.cfg`). Both rows also set the PSP's own equalizer to the same preset, so that the XMB's music player agrees. The row is always in Settings now (it was left out when the PSP could not say its own value). **The first time psp5 starts, it takes over what the PSP had.**
   - It works on the speakers and with headphones, and a change is heard with the next fraction of a second of the song. Videos are not changed by it.
-  - *The presets are psp5's own approximation of the PSP's: the PSP does not tell what its equalizer does. They were tried on a PC (the filters are checked against a reference, number for number) and not yet on a PSP: if it sounds wrong, crackles or the music stutters, please open an issue.*
+  - *The presets are psp5's own approximation of the PSP's: the PSP does not tell what its equalizer does. A first version was tried on a PSP and worked; its presets were then made **half as strong again**, and that version was tested on a PC (the filters are checked against a reference, number for number) and not yet heard on a PSP. If it sounds wrong, crackles or the music stutters, please open an issue.*
 
 ### Fixed after reports in the original psp5
 
